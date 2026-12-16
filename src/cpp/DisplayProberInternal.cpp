@@ -150,7 +150,7 @@ std::string BuildPrimaryPortKey(const ccd::CcdDisplayConfig& display) {
 
   auto tpid = "0x" + IntsToHex(display.target_path_id);
 
-  return "acd_ppk:gpu_id=" + gpu_identity + ";tpid=" + tpid;
+  return "acd_ppk:gpu_id=" + gpu_identity + ";tp_id=" + tpid;
 }
 
 std::string BuildMonitorPathKey(const DevicePath& monitor_device_path) {
@@ -224,7 +224,7 @@ std::string BuildLocationPortKey(const json::WinDisplay& json_obj) {
   }
 
   auto tpid = "0x" + IntsToHex(*json_obj.target_path_id);
-  return "acd_lpk:loc=" + location + ";tpid=" + tpid;
+  return "acd_lpk:loc=" + location + ";tp_id=" + tpid;
 }
 
 std::string BuildEdidHashKey(const std::vector<std::uint8_t>& edid_bytes) {

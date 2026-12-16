@@ -92,12 +92,12 @@ TEST_CASE("BuildPrimaryPortKey builds deterministic key") {
 
   CHECK(dp::internal::BuildPrimaryPortKey(ccd) ==
         R"(acd_ppk:gpu_id=PCI\VEN_10DE&DEV_2684&SUBSYS_16E110DE&REV_A1\4&)"
-        "2A5F5B12&0&0008;tpid=0x0000002A");
+        "2A5F5B12&0&0008;tp_id=0x0000002A");
 
   ccd.adapter_instance_id.reset();
   ccd.adapter_device_path = R"(\\?\pci#ven_10de#device-path)";
   CHECK(dp::internal::BuildPrimaryPortKey(ccd) ==
-        R"(acd_ppk:gpu_id=\\?\pci#ven_10de#device-path;tpid=0x0000002A)");
+        R"(acd_ppk:gpu_id=\\?\pci#ven_10de#device-path;tp_id=0x0000002A)");
 }
 
 TEST_CASE("BuildEdidParsedKey requires all parts and normalizes VID") {
@@ -293,7 +293,7 @@ TEST_CASE("BuildLocationPortKey needs a target and an adapter location") {
   adapters.emplace_back().location_paths =
       std::vector<std::string>{"PCIROOT(0)#PCI(0100)", "PCIROOT(0)#PCI(0200)"};
   CHECK(dp::internal::BuildLocationPortKey(display) ==
-        "acd_lpk:loc=PCIROOT(0)#PCI(0100);tpid=0x0000002A");
+        "acd_lpk:loc=PCIROOT(0)#PCI(0100);tp_id=0x0000002A");
 
   display.target_path_id.reset();
   CHECK(dp::internal::BuildLocationPortKey(display).empty());

@@ -51,7 +51,7 @@ reinstalls).
 `DisplayProberInternal.cpp` already computes three keys:
 
 1. **`primary_port_key`** —
-   `acd_ppk:gpu_id=<adapter_instance_id>;tpid=<hex(target_path_id)>` —
+   `acd_ppk:gpu_id=<adapter_instance_id>;tp_id=<hex(target_path_id)>` —
    PORT-SPECIFIC
 2. **`monitor_path_key`** — `acd_mpk:mdp=<monitor_device_path>` — PORT-SPECIFIC
    (contains UID)
@@ -147,7 +147,7 @@ numeric serial from the key.
     { "key": "acd_edid:vid=VIZ;pid=0x1009;ss=LAU8PSBP01000", "source": "edid_parsed_key" }
   ],
   "port_specific": [
-    { "key": "acd_ppk:gpu_id=...;tpid=0x00005103", "source": "primary_port_key" },
+    { "key": "acd_ppk:gpu_id=...;tp_id=0x00005103", "source": "primary_port_key" },
     { "key": "acd_mpk:mdp=\\?\DISPLAY#VIZ1009#...#{...}", "source": "monitor_path_key" }
   ]
 }
@@ -180,7 +180,7 @@ useful when serial-based `edid_parsed_key` is unavailable.
 **Step 10.** Create a new `BuildLocationPortKey()` function that combines the
 adapter's `location_paths` (from SetupAPI, e.g.,
 `PCIROOT(0)#PCI(0200)#PCI(0000)`) with `target_path_id`. Key format:
-`acd_lpk:loc=<location_path>;tpid=<hex(target_path_id)>`. This is more durable
+`acd_lpk:loc=<location_path>;tp_id=<hex(target_path_id)>`. This is more durable
 than `primary_port_key` when the GPU's device instance ID changes. Both keys
 still depend on `target_path_id`, which can change even on the same physical
 port. Add as a `port_specific` entry, ranked strongest when available.
