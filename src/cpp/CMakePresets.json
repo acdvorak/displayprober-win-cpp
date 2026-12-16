@@ -4,6 +4,7 @@
     {
       "name": "windows-base",
       "hidden": true,
+      "toolset": "v143",
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": true
       }
