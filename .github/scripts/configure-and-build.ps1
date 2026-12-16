@@ -42,7 +42,8 @@ $sourceDir = Join-Path $env:GITHUB_WORKSPACE 'src/cpp'
 
 foreach ($target in $targets) {
   $buildDir = Join-Path $env:GITHUB_WORKSPACE "out/$($target.Arch)"
-  cmake -S $sourceDir -B $buildDir -A $target.CMakeArch "-DDP4W_RELEASE_TAG=$env:VERSION_TAG"
+  # Match the compiler and CRT used by the XP-targeted releases.
+  cmake -S $sourceDir -B $buildDir -A $target.CMakeArch -T v143 "-DDP4W_RELEASE_TAG=$env:VERSION_TAG"
   foreach ($config in $configList) {
     cmake --build $buildDir --config $config
   }

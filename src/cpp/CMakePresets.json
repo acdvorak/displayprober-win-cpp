@@ -2,22 +2,22 @@
   "version": 4,
   "configurePresets": [
     {
-      "name": "vs2022-base",
+      "name": "windows-base",
       "hidden": true,
-      "generator": "Visual Studio 17 2022",
+      "toolset": "v143",
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": true
       }
     },
     {
       "name": "Win32",
-      "inherits": "vs2022-base",
+      "inherits": "windows-base",
       "architecture": "Win32",
       "binaryDir": "${sourceDir}/../../out/Win32"
     },
     {
       "name": "x64",
-      "inherits": "vs2022-base",
+      "inherits": "windows-base",
       "architecture": "x64",
       "binaryDir": "${sourceDir}/../../out/x64"
     },

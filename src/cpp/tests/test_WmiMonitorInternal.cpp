@@ -2,6 +2,14 @@
 
 #include "WmiMonitorInternal.h"
 
+TEST_CASE("ParseProductCodeId reads the WMI product code as hexadecimal") {
+  CHECK(wmi::internal::ParseProductCodeId("F023") == 0xF023);
+  CHECK(wmi::internal::ParseProductCodeId("7345") == 0x7345);
+  CHECK_FALSE(wmi::internal::ParseProductCodeId("").has_value());
+  CHECK_FALSE(wmi::internal::ParseProductCodeId("10000").has_value());
+  CHECK_FALSE(wmi::internal::ParseProductCodeId("F023Z").has_value());
+}
+
 TEST_CASE("NormalizeJoinKeyFromDevicePath handles valid and invalid values") {
   CHECK(
       wmi::internal::NormalizeJoinKeyFromDevicePath(
