@@ -200,7 +200,7 @@ json::WinDisplay MergeDisplayDataToJson(
     json_obj.monitor_registry_key = ccd.monitor_registry_key;
 
     // ✅ SECONDARY STABLE ID INPUT
-    DevicePath monitor_device_path = ccd.monitor_device_path;
+    const DevicePath& monitor_device_path = ccd.monitor_device_path;
 
     if (!monitor_device_path.empty()) {
       json_obj.monitor_device_path = monitor_device_path;
@@ -208,22 +208,9 @@ json::WinDisplay MergeDisplayDataToJson(
           dp::internal::BuildMonitorPathKey(monitor_device_path);
       json_obj.edid_info =
           wmi::GetWinEdidInfoFromDevicePath(monitor_device_path);
-
-      if (json_obj.edid_info) {
-        auto bytes =
-            setupapi::GetEdidBytesFromMonitorDevicePath(monitor_device_path);
-        if (bytes.has_value() && !bytes->empty()) {
-          json_obj.edid_info->edid_bytes_base64 = Base64Encode(*bytes);
-          dp::internal::ParseEdidStrings(*bytes, json_obj);
-          edid_hash_key = dp::internal::BuildEdidHashKey(*bytes);
-        }
-      }
-
-      if (const std::string edid_parsed_key = dp::internal::BuildEdidParsedKey(
-              json_obj.edid_info, json_obj.monitor_serial_string);
-          !edid_parsed_key.empty()) {
-        json_obj.edid_parsed_key = edid_parsed_key;
-      }
+      edid_hash_key = dp::internal::PopulateEdidFields(
+          json_obj, monitor_device_path,
+          setupapi::GetEdidBytesFromMonitorDevicePath(monitor_device_path));
     }
 
     json_obj.scan_line_ordering =

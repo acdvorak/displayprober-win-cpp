@@ -13,6 +13,7 @@
 #include <d3dkmthk.h>
 #include <mi.h>
 
+#include <cctype>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -267,21 +268,22 @@ std::optional<std::string> Uint16ArrayToString(const MI_Instance* inst,
     return std::nullopt;
   }
 
-  std::string text;
+  std::wstring text;
   text.reserve(array.size);
   for (MI_Uint32 i = 0; i < array.size; ++i) {
     const MI_Uint16 code = array.data[i];
     if (code == 0) {
       break;
     }
-    text.push_back(static_cast<char>(code));
+    text.push_back(static_cast<wchar_t>(code));
   }
 
-  if (text.empty()) {
+  auto utf8 = WideToUtf8(text);
+  if (utf8.empty()) {
     return std::nullopt;
   }
 
-  return text;
+  return utf8;
 }
 
 std::optional<std::uint32_t> Uint16ArrayToU32Decimal(const MI_Instance* inst,
@@ -396,10 +398,10 @@ std::optional<json::WinEdidInfo> GetWinEdidInfoFromDevicePath(
           info.manufacturer_vid = value;
           has_populated_data = true;
         }
-        if (const auto value = Uint16ArrayToU32Decimal(inst, "ProductCodeID");
-            value.has_value()) {
-          info.product_code_id = value;
-          has_populated_data = true;
+        if (const auto product_code =
+                Uint16ArrayToString(inst, "ProductCodeID")) {
+          info.product_code_id =
+              wmi::internal::ParseProductCodeId(*product_code);
         }
         if (const auto value = Uint16ArrayToU32Decimal(inst, "SerialNumberID");
             value.has_value()) {

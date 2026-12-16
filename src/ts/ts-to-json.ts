@@ -63,14 +63,14 @@ function setIntegerBoundaries(node: Def): void {
   }
 }
 
-function normalizeIntegerTypes(node: Def | null | undefined): void {
+function normalizeSchema(node: Def | null | undefined): void {
   if (!node || typeof node !== 'object') {
     return;
   }
 
   if (Array.isArray(node)) {
     for (let i = 0; i < node.length; i++) {
-      normalizeIntegerTypes(node[i] as Def);
+      normalizeSchema(node[i] as Def);
     }
     return;
   }
@@ -78,6 +78,8 @@ function normalizeIntegerTypes(node: Def | null | undefined): void {
   const fullDescription = node.fullDescription;
 
   if (typeof fullDescription === 'string') {
+    // Keep the JSDoc deprecation message in fullDescription for Draft-07.
+    delete (node as Def & { deprecated?: unknown }).deprecated;
     if (fullDescription.includes('@int') || fullDescription.includes('@uint')) {
       setIntegerBoundaries(node);
     }
@@ -109,11 +111,11 @@ function normalizeIntegerTypes(node: Def | null | undefined): void {
   }
 
   for (const key in node) {
-    normalizeIntegerTypes((node as Record<string, Def>)[key]);
+    normalizeSchema((node as Record<string, Def>)[key]);
   }
 }
 
-normalizeIntegerTypes(schema as Def);
+normalizeSchema(schema as Def);
 
 const schemaString = JSON.stringify(schema, null, 2);
 fs.writeFile(outputPath, schemaString, (err) => {

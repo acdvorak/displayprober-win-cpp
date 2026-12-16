@@ -369,7 +369,7 @@ export interface WinDisplay {
   monitor_string?: string | null;
 
   /**
-   * Maybe EDID-derived?
+   * Serial string from the EDID display descriptor (tag `0xFF`).
    *
    * Example:
    *
@@ -383,19 +383,13 @@ export interface WinDisplay {
   edid_data_string?: string | null;
 
   /**
-   * Identifiers that are stable across device disconnects/reconnects, driver
-   * upgrades, and reboots.
+   * Candidate identifiers grouped by whether they depend on the connection.
    */
   stable_ids?: WinStableIds | null;
 
   /**
-   * ✅ TERTIARY STABLE ID (when available)
-   *
-   * Deterministic monitor identity key based on EDID.
-   *
-   * Only emitted when manufacturer, product code, and serial are available.
-   *
-   * TODO(acdvorak): Append a hash of the full EDID bytes.
+   * EDID manufacturer and product code combined with the nonzero numeric
+   * serial, the serial descriptor text, or both.
    */
   edid_parsed_key?: string | null;
 
@@ -1411,7 +1405,16 @@ export type WinDxgiColorSpace =
   | 'custom';
 
 export interface WinStableIds {
+  /**
+   * EDID-based candidates, strongest first. The SHA-256 fingerprint covers
+   * the base block and can be shared by monitors with identical base blocks.
+   */
   port_independent: WinStableIdEntry[];
+
+  /**
+   * Connection-specific candidates, strongest first. Windows can assign a
+   * different target ID after a driver or display topology change.
+   */
   port_specific: WinStableIdEntry[];
 }
 

@@ -15,8 +15,8 @@ implementation work is:
    fallback.
 3. Restructure the JSON output from a flat priority list into two categories.
 4. Add an EDID hash fingerprint as a weak port-independent fallback.
-5. Add a `location_paths`-based port-specific key that survives driver
-   reinstalls.
+5. Add a `location_paths`-based port-specific key that can survive changes to
+   the GPU instance ID when Windows keeps the same target path ID.
 
 ---
 
@@ -81,9 +81,10 @@ The elected `stable_id` is always the first non-empty candidate.
 4. **Output structure is flat.** `stable_id_candidates` mixes port-specific and
    port-independent identifiers without distinguishing them.
 
-5. **No driver-reinstall-proof port key.** `primary_port_key` depends on
-   `adapter_instance_id` which can change on driver reinstall. A key based on
-   `location_paths` + `target_path_id` would survive this.
+5. **No location-based port key.** `primary_port_key` depends on
+   `adapter_instance_id`, which can change on driver reinstall. A key based on
+   `location_paths` + `target_path_id` can survive that change if the target path
+   ID stays the same.
 
 ### Fundamental Limitation (Use Case 2)
 
@@ -108,13 +109,14 @@ container ID. It adds no independent value.
 at byte offsets 54, 72, 90, 108. For each descriptor: if bytes 0–2 are
 `0x00 0x00 0x00`, it is a display descriptor. Byte 3 is the tag:
 
-- `0xFF` → Serial Number String (13 ASCII chars, strip trailing `0x20`/`0x0A`)
+- `0xFF` → Serial Number String (up to 13 bytes, ending at the line feed)
 - `0xFC` → Monitor Name String (useful for cross-validation against
   `user_friendly_name`)
 - `0xFE` → Data String (sometimes contains additional model info)
 
 **Step 2.** Populate `monitor_serial_string` on `WinDisplay` from the parsed
-`0xFF` descriptor. This resolves the existing TODO at `acd-json.hpp` line ~832.
+`0xFF` descriptor. Strip trailing padding and decode descriptor text to UTF-8,
+using code page 437 for base-block text.
 
 **Step 3.** Optionally populate a new `edid_data_string` field from tag `0xFE`,
 if present.
@@ -132,8 +134,8 @@ string. Logic:
 - Proposed format: `acd_edid:vid=<VID>;pid=<hex(PID)>;sn=<hex>;ss=<string>`
   (omit `;sn=` or `;ss=` when absent)
 
-**Step 5.** Treat `serial_number_id == 0` as "no serial assigned" — do NOT emit
-`sn=0x00000000` unless the serial string is also present.
+**Step 5.** Treat `serial_number_id == 0` as "no serial assigned" and omit the
+numeric serial from the key.
 
 ### Phase 3: Restructure Output into Two Categories _(parallel with Phase 2)_
 
@@ -179,9 +181,9 @@ useful when serial-based `edid_parsed_key` is unavailable.
 adapter's `location_paths` (from SetupAPI, e.g.,
 `PCIROOT(0)#PCI(0200)#PCI(0000)`) with `target_path_id`. Key format:
 `acd_lpk:loc=<location_path>;tpid=<hex(target_path_id)>`. This is more durable
-than `primary_port_key` because `location_paths` is tied to the physical PCIe
-slot, surviving driver reinstalls and registry wipes. Add as a `port_specific`
-entry, ranked strongest when available.
+than `primary_port_key` when the GPU's device instance ID changes. Both keys
+still depend on `target_path_id`, which can change even on the same physical
+port. Add as a `port_specific` entry, ranked strongest when available.
 
 ---
 

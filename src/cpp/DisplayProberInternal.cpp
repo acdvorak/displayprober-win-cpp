@@ -2,12 +2,84 @@
 
 #include <wincrypt.h>
 
+#include <algorithm>
+#include <array>
+#include <cctype>
 #include <cstdint>
+#include <numeric>
+#include <utility>
 #include <vector>
 
 #include "StringUtils.h"
+#include "WmiMonitorInternal.h"
 
 namespace dp::internal {
+
+namespace {
+
+constexpr std::size_t kEdidBaseBlockSize = 128;
+constexpr std::size_t kEdidDescriptorTextSize = 13;
+constexpr std::array<std::uint8_t, 8> kEdidHeader = {
+    0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00,
+};
+
+bool HasValidEdidBaseBlock(const Bytes& bytes) {
+  if (bytes.size() < kEdidBaseBlockSize ||
+      !std::equal(kEdidHeader.begin(), kEdidHeader.end(), bytes.begin())) {
+    return false;
+  }
+  const auto checksum =
+      std::accumulate(bytes.begin(), bytes.begin() + kEdidBaseBlockSize, 0u);
+  return checksum % 256 == 0;
+}
+
+std::optional<std::string> ReadEdidManufacturer(const Bytes& bytes) {
+  const auto encoded = (static_cast<unsigned>(bytes[8]) << 8) | bytes[9];
+  if ((encoded & 0x8000) != 0) {
+    return std::nullopt;
+  }
+
+  std::string manufacturer;
+  for (const unsigned shift : {10u, 5u, 0u}) {
+    const auto letter = (encoded >> shift) & 0x1F;
+    if (letter < 1 || letter > 26) {
+      return std::nullopt;
+    }
+    manufacturer.push_back(static_cast<char>('A' + letter - 1));
+  }
+  return manufacturer;
+}
+
+std::string DecodeEdidText(std::string_view text) {
+  // Some displays use NULs or CP437 nonbreaking spaces as padding.
+  constexpr std::string_view kTextPadding(" \0\xFF", 3);
+  text = text.substr(0, text.find('\n'));
+  const auto last_character = text.find_last_not_of(kTextPadding);
+  if (last_character == std::string_view::npos) {
+    return {};
+  }
+  text = text.substr(0, last_character + 1);
+
+  bool needs_conversion = false;
+  for (const unsigned char ch : text) {
+    if (ch < 0x20 || ch == 0x7F) {
+      return {};
+    }
+    needs_conversion = needs_conversion || ch > 0x7F;
+  }
+  if (!needs_conversion) {
+    return std::string(text);
+  }
+
+  std::array<wchar_t, kEdidDescriptorTextSize> wide_text{};
+  const int length =
+      MultiByteToWideChar(437, 0, text.data(), static_cast<int>(text.size()),
+                          wide_text.data(), static_cast<int>(wide_text.size()));
+  return WideToUtf8(
+      std::wstring_view(wide_text.data(), static_cast<std::size_t>(length)));
+}
+
+}  // namespace
 
 std::string TryToExtractShortLivedIdentifier(std::string_view input) {
   constexpr std::string_view kPrefix = R"(\\.\)";
@@ -102,6 +174,12 @@ std::string BuildEdidParsedKey(
   }
 
   auto vid = ToUpperAscii(*edid.manufacturer_vid);
+  if (vid.size() != 3 || !std::all_of(vid.begin(), vid.end(), [](char ch) {
+        return ch >= 'A' && ch <= 'Z';
+      })) {
+    return {};
+  }
+
   auto pid = "0x" + IntsToHex(u16(*edid.product_code_id));
 
   std::string result = "acd_edid:vid=" + vid + ";pid=" + pid;
@@ -150,7 +228,7 @@ std::string BuildLocationPortKey(const json::WinDisplay& json_obj) {
 }
 
 std::string BuildEdidHashKey(const std::vector<std::uint8_t>& edid_bytes) {
-  if (edid_bytes.size() < 128) {
+  if (edid_bytes.size() < kEdidBaseBlockSize) {
     return {};
   }
 
@@ -161,7 +239,7 @@ std::string BuildEdidHashKey(const std::vector<std::uint8_t>& edid_bytes) {
   if (CryptAcquireContextW(&hProv, nullptr, nullptr, PROV_RSA_AES,
                            CRYPT_VERIFYCONTEXT)) {
     if (CryptCreateHash(hProv, CALG_SHA_256, 0, 0, &hHash)) {
-      if (CryptHashData(hHash, edid_bytes.data(), 128, 0)) {
+      if (CryptHashData(hHash, edid_bytes.data(), kEdidBaseBlockSize, 0)) {
         DWORD hash_len = 0;
         DWORD hash_len_size = sizeof(DWORD);
         if (CryptGetHashParam(hHash, HP_HASHSIZE,
@@ -169,15 +247,12 @@ std::string BuildEdidHashKey(const std::vector<std::uint8_t>& edid_bytes) {
                               &hash_len_size, 0)) {
           std::vector<BYTE> hash(hash_len);
           if (CryptGetHashParam(hHash, HP_HASHVAL, hash.data(), &hash_len, 0)) {
-            result =
-                "acd_edid:sha256=" + BytesToHexUpper(hash.data(), hash.size());
-            auto pos = result.find("=");
-            if (pos != std::string::npos) {
-              for (size_t i = pos + 1; i < result.size(); ++i) {
-                result[i] = static_cast<char>(
-                    std::tolower(static_cast<unsigned char>(result[i])));
-              }
+            auto hex = BytesToHexUpper(hash.data(), hash.size());
+            for (char& ch : hex) {
+              ch = static_cast<char>(
+                  std::tolower(static_cast<unsigned char>(ch)));
             }
+            result = "acd_edid:sha256=" + hex;
           }
         }
       }
@@ -189,51 +264,88 @@ std::string BuildEdidHashKey(const std::vector<std::uint8_t>& edid_bytes) {
   return result;
 }
 
-void ParseEdidStrings(const std::vector<std::uint8_t>& edid_bytes,
-                      json::WinDisplay& display) {
-  if (edid_bytes.size() < 128) {
-    return;
-  }
+// The caller validates the base block and initializes display.edid_info.
+static void ParseEdidStrings(const Bytes& edid_bytes,
+                             json::WinDisplay& display) {
+  constexpr std::size_t kDescriptorOffsets[] = {54, 72, 90, 108};
+  for (const auto offset : kDescriptorOffsets) {
+    const auto* descriptor = edid_bytes.data() + offset;
+    const auto tag = descriptor[3];
+    if (descriptor[0] != 0 || descriptor[1] != 0 || descriptor[2] != 0 ||
+        descriptor[4] != 0 || (tag != 0xFF && tag != 0xFC && tag != 0xFE)) {
+      continue;
+    }
 
-  const size_t offsets[] = {54, 72, 90, 108};
-  for (size_t offset : offsets) {
-    if (offset + 18 > edid_bytes.size()) continue;
+    auto decoded_text = DecodeEdidText(
+        std::string_view(reinterpret_cast<const char*>(descriptor + 5),
+                         kEdidDescriptorTextSize));
+    if (decoded_text.empty()) {
+      continue;
+    }
 
-    const auto* desc = &edid_bytes[offset];
-    if (desc[0] == 0x00 && desc[1] == 0x00 && desc[2] == 0x00) {
-      uint8_t tag = desc[3];
-      if (tag == 0xFF || tag == 0xFC || tag == 0xFE) {
-        std::string str;
-        for (int i = 5; i < 18; ++i) {
-          if (desc[i] == 0x0A) break;
-          str.push_back(static_cast<char>(desc[i]));
+    switch (tag) {
+      case 0xFF:
+        if (!HasValue(display.monitor_serial_string)) {
+          display.monitor_serial_string = std::move(decoded_text);
         }
-        while (!str.empty() && str.back() == 0x20) {
-          str.pop_back();
+        break;
+      case 0xFC:
+        if (!HasValue(display.edid_info->user_friendly_name)) {
+          display.edid_info->user_friendly_name = std::move(decoded_text);
         }
-        if (str.empty()) continue;
-
-        if (tag == 0xFF) {
-          if (!display.monitor_serial_string ||
-              display.monitor_serial_string->empty()) {
-            display.monitor_serial_string = str;
-          }
-        } else if (tag == 0xFC) {
-          if (!display.edid_info) {
-            display.edid_info = json::WinEdidInfo{};
-          }
-          if (!display.edid_info->user_friendly_name ||
-              display.edid_info->user_friendly_name->empty()) {
-            display.edid_info->user_friendly_name = str;
-          }
-        } else if (tag == 0xFE) {
-          if (!display.edid_data_string || display.edid_data_string->empty()) {
-            display.edid_data_string = str;
-          }
+        break;
+      case 0xFE:
+        if (!HasValue(display.edid_data_string)) {
+          display.edid_data_string = std::move(decoded_text);
         }
-      }
+        break;
     }
   }
+}
+
+std::optional<std::string> PopulateEdidFields(
+    json::WinDisplay& display, const DevicePath& monitor_device_path,
+    const std::optional<Bytes>& edid_bytes) {
+  std::string hash_key;
+  if (edid_bytes && !edid_bytes->empty()) {
+    if (!display.edid_info) {
+      auto& info = display.edid_info.emplace();
+      info.monitor_device_path = monitor_device_path;
+      info.wmi_join_key =
+          wmi::internal::NormalizeJoinKeyFromDevicePath(monitor_device_path);
+    }
+
+    auto& info = *display.edid_info;
+    const auto& bytes = *edid_bytes;
+    info.edid_bytes_base64 = Base64Encode(bytes);
+    if (HasValidEdidBaseBlock(bytes)) {
+      // The base block defines identity even if WMI supplied different values.
+      info.manufacturer_vid = ReadEdidManufacturer(bytes);
+      info.product_code_id = static_cast<std::uint16_t>(
+          (static_cast<unsigned>(bytes[11]) << 8) | bytes[10]);
+      const auto serial = (static_cast<std::uint32_t>(bytes[15]) << 24) |
+                          (static_cast<std::uint32_t>(bytes[14]) << 16) |
+                          (static_cast<std::uint32_t>(bytes[13]) << 8) |
+                          bytes[12];
+      info.serial_number_id =
+          serial == 0 ? std::nullopt : std::optional(serial);
+      ParseEdidStrings(bytes, display);
+      hash_key = BuildEdidHashKey(bytes);
+    }
+  }
+
+  auto parsed_key =
+      BuildEdidParsedKey(display.edid_info, display.monitor_serial_string);
+  if (parsed_key.empty()) {
+    display.edid_parsed_key.reset();
+  } else {
+    display.edid_parsed_key = std::move(parsed_key);
+  }
+
+  if (hash_key.empty()) {
+    return std::nullopt;
+  }
+  return hash_key;
 }
 
 void PopulateStableKeyFields(

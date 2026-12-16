@@ -140,9 +140,9 @@
         },
         "monitor_serial_string": {
           "type": ["string", "null"],
-          "description": "Maybe EDID-derived?\n\nExample:\n\n- `\"LAU8PSBP01000\"` (Vizio TV)",
-          "markdownDescription": "Maybe EDID-derived?\n\nExample:\n\n- `\"LAU8PSBP01000\"` (Vizio TV)",
-          "fullDescription": "Maybe EDID-derived?\n\nExample:\n\n- `\"LAU8PSBP01000\"` (Vizio TV)"
+          "description": "Serial string from the EDID display descriptor (tag `0xFF`).\n\nExample:\n\n- `\"LAU8PSBP01000\"` (Vizio TV)",
+          "markdownDescription": "Serial string from the EDID display descriptor (tag `0xFF`).\n\nExample:\n\n- `\"LAU8PSBP01000\"` (Vizio TV)",
+          "fullDescription": "Serial string from the EDID display descriptor (tag `0xFF`).\n\nExample:\n\n- `\"LAU8PSBP01000\"` (Vizio TV)"
         },
         "edid_data_string": {
           "type": ["string", "null"],
@@ -159,22 +159,21 @@
               "type": "null"
             }
           ],
-          "description": "Identifiers that are stable across device disconnects/reconnects, driver upgrades, and reboots.",
-          "markdownDescription": "Identifiers that are stable across device disconnects/reconnects, driver\nupgrades, and reboots.",
-          "fullDescription": "Identifiers that are stable across device disconnects/reconnects, driver\nupgrades, and reboots."
+          "description": "Candidate identifiers grouped by whether they depend on the connection.",
+          "markdownDescription": "Candidate identifiers grouped by whether they depend on the connection.",
+          "fullDescription": "Candidate identifiers grouped by whether they depend on the connection."
         },
         "edid_parsed_key": {
           "type": ["string", "null"],
-          "description": "✅ TERTIARY STABLE ID (when available)\n\nDeterministic monitor identity key based on EDID.\n\nOnly emitted when manufacturer, product code, and serial are available.\n\nTODO(acdvorak): Append a hash of the full EDID bytes.",
-          "markdownDescription": "✅ TERTIARY STABLE ID (when available)\n\nDeterministic monitor identity key based on EDID.\n\nOnly emitted when manufacturer, product code, and serial are available.\n\nTODO(acdvorak): Append a hash of the full EDID bytes.",
-          "fullDescription": "✅ TERTIARY STABLE ID (when available)\n\nDeterministic monitor identity key based on EDID.\n\nOnly emitted when manufacturer, product code, and serial are available.\n\nTODO(acdvorak): Append a hash of the full EDID bytes."
+          "description": "EDID manufacturer and product code combined with the nonzero numeric serial, the serial descriptor text, or both.",
+          "markdownDescription": "EDID manufacturer and product code combined with the nonzero numeric\nserial, the serial descriptor text, or both.",
+          "fullDescription": "EDID manufacturer and product code combined with the nonzero numeric\nserial, the serial descriptor text, or both."
         },
         "stable_id": {
           "type": ["string", "null"],
           "description": "Effective stable ID after applying candidate ordering.",
           "markdownDescription": "Effective stable ID after applying candidate ordering.",
-          "fullDescription": "Effective stable ID after applying candidate ordering.\n\n@deprecated See {@link stable_ids} instead.",
-          "deprecated": "See {@link stable_ids } instead."
+          "fullDescription": "Effective stable ID after applying candidate ordering.\n\n@deprecated See {@link stable_ids} instead."
         },
         "stable_id_candidates": {
           "anyOf": [
@@ -190,8 +189,7 @@
           ],
           "description": "Candidate stable keys ordered from strongest to weakest.",
           "markdownDescription": "Candidate stable keys ordered from strongest to weakest.",
-          "fullDescription": "Candidate stable keys ordered from strongest to weakest.\n\n@deprecated See {@link stable_ids} instead.",
-          "deprecated": "See {@link stable_ids } instead."
+          "fullDescription": "Candidate stable keys ordered from strongest to weakest.\n\n@deprecated See {@link stable_ids} instead."
         },
         "stable_id_source": {
           "anyOf": [
@@ -204,8 +202,7 @@
           ],
           "description": "Indicates which candidate produced  {@link  stable_id } .",
           "markdownDescription": "Indicates which candidate produced  {@link  stable_id } .",
-          "fullDescription": "Indicates which candidate produced {@link stable_id}.\n\n@deprecated See {@link stable_ids} instead.",
-          "deprecated": "See {@link stable_ids } instead."
+          "fullDescription": "Indicates which candidate produced {@link stable_id}.\n\n@deprecated See {@link stable_ids} instead."
         },
         "is_primary": {
           "type": "boolean"
@@ -349,13 +346,19 @@
           "type": "array",
           "items": {
             "$ref": "#/definitions/WinStableIdEntry"
-          }
+          },
+          "description": "EDID-based candidates, strongest first. The SHA-256 fingerprint covers the base block and can be shared by monitors with identical base blocks.",
+          "markdownDescription": "EDID-based candidates, strongest first. The SHA-256 fingerprint covers\nthe base block and can be shared by monitors with identical base blocks.",
+          "fullDescription": "EDID-based candidates, strongest first. The SHA-256 fingerprint covers\nthe base block and can be shared by monitors with identical base blocks."
         },
         "port_specific": {
           "type": "array",
           "items": {
             "$ref": "#/definitions/WinStableIdEntry"
-          }
+          },
+          "description": "Connection-specific candidates, strongest first. Windows can assign a different target ID after a driver or display topology change.",
+          "markdownDescription": "Connection-specific candidates, strongest first. Windows can assign a\ndifferent target ID after a driver or display topology change.",
+          "fullDescription": "Connection-specific candidates, strongest first. Windows can assign a\ndifferent target ID after a driver or display topology change."
         }
       },
       "required": ["port_independent", "port_specific"],

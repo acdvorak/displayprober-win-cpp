@@ -546,7 +546,15 @@ struct WinStableIdEntry {
 };
 
 struct WinStableIds {
+  /**
+   * EDID-based candidates, strongest first. The SHA-256 fingerprint covers the
+   * base block and can be shared by monitors with identical base blocks.
+   */
   std::vector<WinStableIdEntry> port_independent;
+  /**
+   * Connection-specific candidates, strongest first. Windows can assign a
+   * different target ID after a driver or display topology change.
+   */
   std::vector<WinStableIdEntry> port_specific;
 };
 
@@ -792,13 +800,8 @@ struct WinDisplay {
   std::optional<std::string> edid_data_string;
   std::optional<WinEdidInfo> edid_info;
   /**
-   * ✅ TERTIARY STABLE ID (when available)
-   *
-   * Deterministic monitor identity key based on EDID.
-   *
-   * Only emitted when manufacturer, product code, and serial are available.
-   *
-   * TODO(acdvorak): Append a hash of the full EDID bytes.
+   * EDID manufacturer and product code combined with the nonzero numeric
+   * serial, the serial descriptor text, or both.
    */
   std::optional<std::string> edid_parsed_key;
   /**
@@ -939,7 +942,7 @@ struct WinDisplay {
    */
   std::optional<std::string> monitor_registry_key;
   /**
-   * Maybe EDID-derived?
+   * Serial string from the EDID display descriptor (tag `0xFF`).
    *
    * Example:
    *
@@ -1017,8 +1020,7 @@ struct WinDisplay {
    */
   std::optional<WinStableIdSource> stable_id_source;
   /**
-   * Identifiers that are stable across device disconnects/reconnects, driver
-   * upgrades, and reboots.
+   * Candidate identifiers grouped by whether they depend on the connection.
    */
   std::optional<WinStableIds> stable_ids;
   WinStandardColorInfo standard_color_info;
